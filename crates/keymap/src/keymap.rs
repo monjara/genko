@@ -195,17 +195,11 @@ fn load_key_binding(
             detail: error.to_string(),
         })?;
 
-    KeyBinding::load(
-        keystroke,
-        action,
-        context_predicate,
-        false,
-        None,
-        cx.keyboard_mapper().as_ref(),
-    )
-    .map_err(|error| Error::InvalidKeystroke {
-        keystroke: keystroke.to_string(),
-        detail: error.to_string(),
+    KeyBinding::load(keystroke, action, context_predicate, false, None, cx).map_err(|error| {
+        Error::InvalidKeystroke {
+            keystroke: keystroke.to_string(),
+            detail: error.to_string(),
+        }
     })
 }
 

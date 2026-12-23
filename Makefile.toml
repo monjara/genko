@@ -2,10 +2,12 @@
 default_to_workspace = false
 
 [tasks.check]
+dependencies = ["prepare-gpui"]
 command = "cargo"
 args = ["check"]
 
 [tasks.dev]
+dependencies = ["prepare-gpui"]
 command = "cargo"
 args = ["run"]
 
@@ -13,6 +15,7 @@ args = ["run"]
 SOUKOU_DEVELOPMENT_MODE = "1"
 
 [tasks.watch]
+dependencies = ["prepare-gpui"]
 command = "cargo"
 args = ["watch", "-x", "run"]
 
@@ -21,6 +24,7 @@ SOUKOU_DEVELOPMENT_MODE = "1"
 SOUKOU_DEVELOPMENT_WATCH_MODE = "1"
 
 [tasks.format]
+dependencies = ["prepare-gpui"]
 command = "cargo"
 args = ["fmt", "--all"]
 
@@ -28,10 +32,12 @@ args = ["fmt", "--all"]
 alias = "format"
 
 [tasks.test]
+dependencies = ["prepare-gpui"]
 command = "cargo"
 args = ["test", "${@}"]
 
 [tasks.test-all]
+dependencies = ["prepare-gpui"]
 command = "cargo"
 args = ["test", "--all"]
 
@@ -42,6 +48,15 @@ args = ["test", "--offline", "--all"]
 [tasks.test-target]
 command = "cargo"
 args = ["test", "--offline", "--target", "${@}"]
+
+[tasks.prepare-gpui]
+command = "python3"
+args = ["scripts/prepare-gpui.py"]
+
+[tasks.build]
+dependencies = ["prepare-gpui"]
+command = "cargo"
+args = ["build", "${@}"]
 
 [tasks.new]
 command = "./scripts/new_crate.py"

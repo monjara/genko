@@ -10,6 +10,18 @@
 nix develop
 ```
 
+Rust は `rust-toolchain.toml` の 1.100.0 に固定しています。Nix を使わない場合も同じツールチェーンと Git、Python 3.11 以上が必要です。
+
+初回は公式 GPUI のソースを取得して、このリポジトリの縦書きパッチを適用します。
+
+```sh
+python3 scripts/prepare-gpui.py
+```
+
+`cargo make build` / `dev` / `watch` / `check` / `test` / `fmt` と各バンドルスクリプトは、この準備を自動で実行します。直接 `cargo` を使う場合や、オフラインのテストを行う場合は先に実行してください。取得済みで変更がなければネットワークアクセスは発生しません。
+
+GPUI の取得先と更新手順は [patches/gpui/README.md](patches/gpui/README.md) を参照してください。
+
 ## 起動
 
 ```sh

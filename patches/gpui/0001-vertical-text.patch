@@ -1,0 +1,154 @@
+diff --git a/crates/gpui/src/text_system/font_features.rs b/crates/gpui/src/text_system/font_features.rs
+index 9e84ce2..100b26a 100644
+--- a/crates/gpui/src/text_system/font_features.rs
++++ b/crates/gpui/src/text_system/font_features.rs
+@@ -102,6 +102,13 @@ impl Default for FontFeatures {
+ }
+ 
+ impl FontFeatures {
++    /// Enables `vert` and `vrt2` together so fonts supporting either convention can use vertical forms.
++    pub fn vertical_alternates() -> Self {
++        const VERT: FontFeatureTag = FontFeatureTag::expect_valid(*b"vert");
++        const VRT2: FontFeatureTag = FontFeatureTag::expect_valid(*b"vrt2");
++        Self::new([(VERT, 1), (VRT2, 1)])
++    }
++
+     /// Sets each feature to its value, such as 0 to disable it and 1 to enable it.
+     pub fn new(features: impl IntoIterator<Item = (FontFeatureTag, u32)>) -> Self {
+         Self(features.into_iter().collect())
+diff --git a/crates/gpui/src/window.rs b/crates/gpui/src/window.rs
+index bfdb703..78a074c 100644
+--- a/crates/gpui/src/window.rs
++++ b/crates/gpui/src/window.rs
+@@ -5575,6 +5575,55 @@ impl Window {
+         self.paint_glyph_with_state(&run, origin, glyph_id)
+     }
+ 
++    /// The transformation uses device pixels; call this only during the paint phase.
++    /// Grayscale rendering avoids color fringes when the glyph is rotated.
++    pub fn paint_glyph_with_transform(
++        &mut self,
++        origin: Point<Pixels>,
++        font_id: FontId,
++        glyph_id: GlyphId,
++        font_size: Pixels,
++        color: Hsla,
++        transformation: TransformationMatrix,
++    ) -> Result<()> {
++        self.invalidator.debug_assert_paint();
++
++        let mut state = self.glyph_paint_state();
++        let run = self.prepare_glyph_run(&mut state, font_id, font_size, color);
++        let glyph_origin = origin.scale(self.scale_factor);
++        let integer_origin = glyph_origin.map(|coordinate| ScaledPixels(coordinate.0.round()));
++        // Subpixel antialiasing assumes the glyph is aligned with the display's pixel grid.
++        let params = RenderGlyphParams {
++            font_id,
++            glyph_id,
++            font_size,
++            subpixel_variant: Point::new(0, 0),
++            scale_factor: self.scale_factor,
++            is_emoji: false,
++            subpixel_rendering: false,
++            dilation: run.dilation,
++        };
++        let (raster_bounds, tile) =
++            self.glyph_cache
++                .resolve_glyph(params, &self.text_system, &self.sprite_atlas)?;
++        if let Some(tile) = tile {
++            let bounds = Bounds {
++                origin: integer_origin + raster_bounds.origin.map(Into::into),
++                size: tile.bounds.size.map(Into::into),
++            };
++            self.next_frame.scene.insert_primitive(MonochromeSprite {
++                order: 0,
++                animation: SpriteAnimationId::NONE,
++                bounds,
++                content_mask: run.content_mask,
++                color: run.color,
++                tile,
++                transformation,
++            });
++        }
++        Ok(())
++    }
++
+     /// Captures what painting glyphs needs from the window, so that painting a line computes
+     /// it once rather than for every glyph.
+     pub(crate) fn glyph_paint_state(&self) -> GlyphPaintState {
+diff --git a/crates/gpui_platform_apple/src/text_system.rs b/crates/gpui_platform_apple/src/text_system.rs
+index c7544b7..2beb7e7 100644
+--- a/crates/gpui_platform_apple/src/text_system.rs
++++ b/crates/gpui_platform_apple/src/text_system.rs
+@@ -3,6 +3,7 @@ use core_foundation::{
+     array::{CFArray, CFArrayRef},
+     attributed_string::CFMutableAttributedString,
+     base::{CFRange, CFType, TCFType},
++    boolean::CFBoolean,
+     data::CFData,
+     number::CFNumber,
+     string::CFString,
+@@ -25,7 +26,9 @@ use core_text::{
+         kCTFontWidthTrait,
+     },
+     line::CTLine,
+-    string_attributes::{kCTFontAttributeName, kCTParagraphStyleAttributeName},
++    string_attributes::{
++        kCTFontAttributeName, kCTParagraphStyleAttributeName, kCTVerticalFormsAttributeName,
++    },
+ };
+ use font_kit::{
+     font::Font as FontKitFont,
+@@ -145,6 +148,7 @@ unsafe impl Sync for TabParagraphStyle {}
+ 
+ struct LoadedFont {
+     font: FontKitFont,
++    vertical_forms: bool,
+     face_info: FontFaceInfo,
+     weight_axis: Option<WeightAxis>,
+ }
+@@ -537,6 +541,10 @@ impl AppleTextSystemState {
+                 face_info: font_face_info(&font),
+                 font,
+                 weight_axis,
++                vertical_forms: features
++                    .tag_value_list()
++                    .iter()
++                    .any(|(tag, value)| matches!(tag.as_ref(), "vert" | "vrt2") && *value != 0),
+             });
+         }
+         Ok(font_ids)
+@@ -559,6 +567,7 @@ impl AppleTextSystemState {
+                     font: axis.apply(&source.font),
+                     face_info: source.face_info.clone(),
+                     weight_axis: Some(axis),
++                    vertical_forms: source.vertical_forms,
+                 });
+                 id
+             })
+@@ -594,6 +603,7 @@ impl AppleTextSystemState {
+                 face_info: font_face_info(&font),
+                 font,
+                 weight_axis: None,
++                vertical_forms: false,
+             });
+             font_id
+         }
+@@ -777,6 +787,17 @@ impl AppleTextSystemState {
+                 // SAFETY: the range covers this run in the attributed string.
+                 unsafe {
+                     string.set_attribute(cf_range, kCTFontAttributeName, &sized_font);
++                    if self
++                        .fonts
++                        .get(run.font_id.0)
++                        .is_some_and(|font| font.vertical_forms)
++                    {
++                        string.set_attribute(
++                            cf_range,
++                            kCTVerticalFormsAttributeName,
++                            &CFBoolean::true_value(),
++                        );
++                    }
+                 }
+                 requested_fonts.push((utf16_start, sized_font));
+                 // Files often start with a byte order mark, which draws nothing, so a run of just

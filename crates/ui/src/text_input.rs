@@ -31,7 +31,7 @@ actions!(
 );
 
 pub fn init(cx: &mut App) {
-    fn binding<A: Action>(key: &str, action: A) -> KeyBinding {
+    fn binding<A: Action>(key: &'static str, action: A) -> KeyBinding {
         KeyBinding::new(key, action, Some("SoukouTextInput"))
     }
 
@@ -517,14 +517,6 @@ struct VerticalLinePaint {
     line: ShapedLine,
     origin: Point<Pixels>,
     line_height: Pixels,
-}
-
-impl IntoElement for TextElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for TextElement {

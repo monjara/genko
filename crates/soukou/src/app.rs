@@ -132,7 +132,7 @@ impl SoukouApp {
         window.activate_window();
     }
 
-    fn show_error_modal(&mut self, title: &str, detail: String, cx: &mut Context<Self>) {
+    pub(crate) fn show_error_modal(&mut self, title: &str, detail: String, cx: &mut Context<Self>) {
         self.push_error_notification(title.to_string(), detail, cx);
     }
 

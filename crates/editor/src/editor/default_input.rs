@@ -1,6 +1,6 @@
 use gpui::{
     Context, CursorStyle, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement, ScrollWheelEvent, Styled, Window, div,
+    MouseMoveEvent, MouseUpEvent, ParentElement, ScrollEvent, Styled, Window, div,
 };
 use settings::AppSettings;
 
@@ -165,7 +165,7 @@ fn on_board_mouse_move(
 
 fn on_scroll_wheel(
     editor: &mut Editor,
-    event: &ScrollWheelEvent,
+    event: &ScrollEvent,
     _window: &mut Window,
     cx: &mut Context<Editor>,
 ) {
@@ -202,7 +202,7 @@ pub(super) fn render(editor: &mut Editor, cx: &mut Context<Editor>) -> impl Into
         .on_mouse_up(MouseButton::Left, cx.listener(on_board_mouse_up))
         .on_mouse_up_out(MouseButton::Left, cx.listener(on_board_mouse_up))
         .on_mouse_move(cx.listener(on_board_mouse_move))
-        .on_scroll_wheel(cx.listener(on_scroll_wheel))
+        .on_scroll(cx.listener(on_scroll_wheel))
         .cursor(CursorStyle::IBeam)
         .child(EditorCanvas::new(cx.entity()))
 }

@@ -2,6 +2,12 @@
   inputs = {
     naersk.url = "github:nix-community/naersk/master";
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    rust-overlay.url = "github:oxalica/rust-overlay";
+    rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
+    gpui-src = {
+      url = "github:zed-industries/gpui/ae352876787d0f3ec39592b7ba8fc6186eb4700e";
+      flake = false;
+    };
     utils.url = "github:numtide/flake-utils";
   };
 
@@ -10,14 +16,23 @@
       nixpkgs,
       utils,
       naersk,
+      rust-overlay,
+      gpui-src,
       ...
     }:
     utils.lib.eachDefaultSystem (
       system:
       let
-        pkgs = import nixpkgs { inherit system; };
+        pkgs = import nixpkgs {
+          inherit system;
+          overlays = [ rust-overlay.overlays.default ];
+        };
         lib = pkgs.lib;
-        naersk-lib = pkgs.callPackage naersk { };
+        rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+        naersk-lib = pkgs.callPackage naersk {
+          cargo = rustToolchain;
+          rustc = rustToolchain;
+        };
         nativeBuildInputs = with pkgs; [
           cmake
           llvmPackages.clang
@@ -49,34 +64,47 @@
         ];
         buildInputs =
           commonBuildInputs
-          ++ lib.optionals pkgs.stdenv.isLinux linuxBuildInputs
-          ++ lib.optionals pkgs.stdenv.isDarwin darwinBuildInputs;
+          ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux linuxBuildInputs
+          ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin darwinBuildInputs;
         devTools =
           with pkgs;
           [
-            cargo
+            rustToolchain
             cargo-make
             cargo-watch
             nixpkgs-fmt
             pre-commit
-            rust-analyzer
-            rustPackages.clippy
-            rustc
-            rustfmt
 
             python313
             python313Packages.tomlkit
+            codegraph
             ty
           ]
-          ++ lib.optionals pkgs.stdenv.isLinux (
+          ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux (
             with pkgs;
             [
               vulkan-tools
             ]
           );
         runtimeLibraryPath = pkgs.lib.makeLibraryPath buildInputs;
+        gpuiRevision = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.dependencies.gpui.rev;
+        patchedGpui = assert gpui-src.rev == gpuiRevision; pkgs.applyPatches {
+          name = "soukou-gpui";
+          src = gpui-src;
+          patches = [
+            ./patches/gpui/0001-vertical-text.patch
+            ./patches/gpui/0002-workspace-root.patch
+          ];
+        };
+        packageSource = pkgs.runCommand "soukou-source" { } ''
+          cp -R ${./.} $out
+          chmod -R u+w $out
+          mkdir -p $out/vendor
+          cp -R ${patchedGpui} $out/vendor/gpui
+        '';
         package = naersk-lib.buildPackage {
-          src = ./.;
+          src = packageSource;
+          copySources = [ "vendor/gpui" ];
           inherit nativeBuildInputs buildInputs;
         };
         devShell = pkgs.mkShell (
@@ -85,9 +113,9 @@
             inherit nativeBuildInputs buildInputs;
 
             LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
-            RUST_SRC_PATH = pkgs.rustPlatform.rustLibSrc;
+            RUST_SRC_PATH = "${rustToolchain}/lib/rustlib/src/rust/library";
           }
-          // lib.optionalAttrs pkgs.stdenv.isLinux {
+          // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             LD_LIBRARY_PATH = runtimeLibraryPath;
           }
         );

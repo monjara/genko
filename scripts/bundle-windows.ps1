@@ -12,6 +12,10 @@ $bundleRoot = ".\target\$target\release\草稿-windows-$Architecture"
 $archivePath = ".\target\$target\release\soukou-windows-$Architecture.zip"
 
 Write-Output "Building 草稿 for $target"
+python scripts/prepare-gpui.py
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not prepare GPUI sources"
+}
 cargo build --release --package soukou --target $target
 
 if (-not (Test-Path $binaryPath)) {

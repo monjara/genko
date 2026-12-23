@@ -27,6 +27,7 @@ icon_source="crates/soukou/resources/AppIcon.iconset/icon_512x512.png"
 rustup target add "$target_triple"
 
 echo "Building 草稿 for $target_triple"
+python3 scripts/prepare-gpui.py
 cargo build --release --package soukou --target "$target_triple"
 
 if [[ ! -f "$binary_path" ]]; then

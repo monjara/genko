@@ -1,8 +1,6 @@
 use std::ops::Range;
 
-use gpui::{
-    ClipboardItem, Context, MouseMoveEvent, MouseUpEvent, Pixels, ScrollWheelEvent, Window, px,
-};
+use gpui::{ClipboardItem, Context, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, Window, px};
 use settings::AppSettings;
 
 use super::command_types::{MotionKind, TextObjectModifier, TextObjectTarget};
@@ -300,11 +298,7 @@ impl Editor {
         self.page_break_drag_column = None;
     }
 
-    pub(crate) fn scroll_wheel_command(
-        &mut self,
-        event: &ScrollWheelEvent,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn scroll_wheel_command(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let delta = event.delta.pixel_delta(px(self.cell_size()));
         let column_delta = if delta.x == Pixels::ZERO {
             -(delta.y / px(self.cell_size()))
