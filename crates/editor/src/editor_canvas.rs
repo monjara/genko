@@ -1,11 +1,10 @@
 use std::collections::HashMap;
-use std::hash::{Hash, Hasher};
 use std::ops::Range;
 
 use gpui::{
     App, Bounds, Element, ElementId, ElementInputHandler, Entity, Font, FontFeatures,
-    GlobalElementId, Hsla, IntoElement, LayoutId, Path, PathBuilder, Pixels, Radians, ScaledPixels,
-    Style, TextAlign, TextRun, TransformationMatrix, Window, fill, point, px, size,
+    GlobalElementId, Hsla, LayoutId, Path, PathBuilder, Pixels, Radians, ScaledPixels, Style,
+    TextAlign, TextRun, TransformationMatrix, Window, fill, point, px, size,
 };
 use rich_text::{RichTextDocumentMeta, RichTextKind, RichTextMark};
 use rope::CellText;
@@ -57,8 +56,8 @@ pub(crate) struct GridPathCache {
     visible_rows: usize,
     cell_size: f32,
     ruby_gutter_size: f32,
-    vertical_dashes: Option<Path<Pixels>>,
-    horizontal_dashes: Option<Path<Pixels>>,
+    vertical_dashes: Option<Path>,
+    horizontal_dashes: Option<Path>,
 }
 
 pub(crate) struct EditorCanvas {
@@ -68,14 +67,6 @@ pub(crate) struct EditorCanvas {
 impl EditorCanvas {
     pub(crate) fn new(editor: Entity<Editor>) -> Self {
         Self { editor }
-    }
-}
-
-impl IntoElement for EditorCanvas {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 
@@ -845,7 +836,6 @@ fn paint_cell_text(
             text_style,
             cx,
         ),
-        text_style.layout_hash(),
     );
     let paint_offset = vertical_text_paint_offset(&line);
     let text_origin = point(
@@ -886,7 +876,6 @@ fn paint_rotated_cell_text(
             text_style,
             cx,
         ),
-        text_style.layout_hash(),
     );
 
     let paint_offset = vertical_text_paint_offset(&line);
@@ -1204,7 +1193,6 @@ fn paint_ruby_text(
                 CellTextStyle::default(),
                 cx,
             ),
-            index as u64,
         );
         let paint_offset = vertical_text_paint_offset(&line);
         let text_origin = point(
@@ -1275,7 +1263,6 @@ fn paint_attached_punctuation(
             CellTextStyle::default(),
             cx,
         ),
-        0,
     );
     let paint_offset = vertical_text_paint_offset(&line);
     let text_origin = point(
@@ -1319,7 +1306,6 @@ fn paint_corner_punctuation(
             CellTextStyle::default(),
             cx,
         ),
-        0,
     );
     let paint_offset = vertical_text_paint_offset(&line);
     let text_origin = point(
@@ -1408,15 +1394,6 @@ impl CellTextStyle {
             Theme::global(cx).text_primary()
         }
     }
-
-    fn layout_hash(self) -> u64 {
-        let heading = self.heading_level.unwrap_or(0) as u64;
-        u64::from(self.bold)
-            | (u64::from(self.emphasis) << 1)
-            | (u64::from(self.strikethrough) << 2)
-            | (u64::from(self.rotated) << 3)
-            | (heading << 8)
-    }
 }
 
 fn shape_text(
@@ -1424,14 +1401,10 @@ fn shape_text(
     text: &str,
     font_size: Pixels,
     run: TextRun,
-    layout_hash: u64,
 ) -> gpui::ShapedLine {
-    let text_hash = text_layout_hash(text) ^ layout_hash;
     window
         .text_system()
-        .shape_line_by_hash(text_hash, text.len(), font_size, &[run], None, || {
-            text.to_owned().into()
-        })
+        .shape_line(text.to_owned().into(), font_size, &[run], None)
 }
 
 fn vertical_text_paint_offset(line: &gpui::ShapedLine) -> gpui::Point<Pixels> {
@@ -1455,12 +1428,6 @@ fn vertical_text_paint_offset(line: &gpui::ShapedLine) -> gpui::Point<Pixels> {
 
         point(px(-min_x), px(-min_y))
     }
-}
-
-fn text_layout_hash(text: &str) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    text.hash(&mut hasher);
-    hasher.finish()
 }
 
 fn mix(left: gpui::Rgba, right: gpui::Rgba, ratio: f32) -> gpui::Rgba {
@@ -1751,11 +1718,5 @@ mod tests {
 
         assert_eq!(font.family.as_ref(), APP_FONT_FAMILY);
         assert_eq!(font.features, FontFeatures::vertical_alternates());
-    }
-
-    #[test]
-    fn text_layout_hash_depends_on_text_content() {
-        assert_eq!(text_layout_hash("文"), text_layout_hash("文"));
-        assert_ne!(text_layout_hash("文"), text_layout_hash("字"));
     }
 }

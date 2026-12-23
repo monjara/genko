@@ -63,32 +63,58 @@ fn main() {
         menu::init(cx);
         ui::init(cx);
 
-        cx.on_action(|_: &Quit, cx| cx.quit())
-            .on_action(|_: &OpenSettings, cx| open_settings_window(cx));
+        cx.on_action(|_: &Quit, cx| cx.quit());
 
-        let main_window = cx
-            .open_window(
-                title_bar::configure_window_options(WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                        None,
-                        size(px(MAIN_WINDOW_WIDTH), px(MAIN_WINDOW_HEIGHT)),
-                        cx,
-                    ))),
-                    app_id: Some(APP_ID.into()),
-                    is_movable: true,
-                    is_resizable: true,
-                    window_decorations: Some(WindowDecorations::Client),
-                    ..Default::default()
-                }),
-                move |_, cx| cx.new(SoukouApp::new),
-            )
-            .expect("Failed to open main window");
+        let main_window = cx.open_window(
+            title_bar::configure_window_options(WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                    None,
+                    size(px(MAIN_WINDOW_WIDTH), px(MAIN_WINDOW_HEIGHT)),
+                    cx,
+                ))),
+                app_id: Some(APP_ID.into()),
+                is_movable: true,
+                is_resizable: true,
+                window_decorations: Some(WindowDecorations::Client),
+                ..Default::default()
+            }),
+            move |_, cx| cx.new(SoukouApp::new),
+        );
 
-        main_window
-            .update(cx, |view, window, cx| {
-                window.focus(&view.focus_handle(cx), cx);
-                cx.activate(true);
-            })
-            .expect("Failed to focus main window");
+        cx.spawn(async move |cx| {
+            let main_window = match main_window.await {
+                Ok(window) => window,
+                Err(error) => {
+                    eprintln!("メインウィンドウを開けませんでした: {error}");
+                    cx.update(|cx| cx.quit());
+                    return;
+                }
+            };
+            cx.update(|cx| {
+                if let Err(error) = main_window.update(cx, |view, window, cx| {
+                    window.focus(&view.focus_handle(cx), cx);
+                    cx.activate(true);
+                }) {
+                    eprintln!("メインウィンドウを表示できませんでした: {error}");
+                    cx.quit();
+                    return;
+                }
+                cx.on_action(move |_: &OpenSettings, cx| {
+                    let settings_window = open_settings_window(cx);
+                    cx.spawn(async move |cx| {
+                        if let Err(error) = settings_window.await {
+                            let detail = error.to_string();
+                            if let Err(error) = main_window.update(cx, |view, _, cx| {
+                                view.show_error_modal("設定画面を開けませんでした", detail, cx);
+                            }) {
+                                eprintln!("設定画面のエラーを表示できませんでした: {error}");
+                            }
+                        }
+                    })
+                    .detach();
+                });
+            });
+        })
+        .detach();
     })
 }

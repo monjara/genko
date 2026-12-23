@@ -35,9 +35,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Install Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Prepare GPUI sources
+        run: python scripts/prepare-gpui.py
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: 1.100.0
           targets: ${{ matrix.target }}
 
       - name: Cache Rust build artifacts

@@ -35,15 +35,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Verify Rust toolchain commands
-        shell: cmd
-        run: |
-          where rustup
-          where cargo
+      - name: Install Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
 
-      - name: Ensure Rust target is installed
-        shell: cmd
-        run: rustup target add ${{ matrix.target }}-pc-windows-msvc
+      - name: Prepare GPUI sources
+        run: python scripts/prepare-gpui.py
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: ${{ matrix.target }}-pc-windows-msvc
 
       - name: Build Windows release archive
         shell: cmd

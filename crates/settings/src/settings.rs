@@ -30,28 +30,26 @@ actions!(
     ]
 );
 
-pub fn open_settings_window(cx: &mut App) {
+pub fn open_settings_window(cx: &mut App) -> gpui::Task<gpui::Result<()>> {
     let bounds = Bounds::centered(None, size(px(1200.0), px(800.0)), cx);
 
-    let settings_window = cx
-        .open_window(
-            title_bar::configure_window_options(WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                app_id: Some("dev.monj.soukou".into()),
-                is_movable: true,
-                window_decorations: Some(WindowDecorations::Client),
-                ..Default::default()
-            }),
-            move |_, cx| cx.new(SettingsWindow::new),
-        )
-        .unwrap();
+    let settings_window = cx.open_window(
+        title_bar::configure_window_options(WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            app_id: Some("dev.monj.soukou".into()),
+            is_movable: true,
+            window_decorations: Some(WindowDecorations::Client),
+            ..Default::default()
+        }),
+        move |_, cx| cx.new(SettingsWindow::new),
+    );
 
-    settings_window
-        .update(cx, |_, window, cx| {
+    cx.spawn(async move |cx| {
+        settings_window.await?.update(cx, |_, window, cx| {
             window.activate_window();
             cx.activate(true);
         })
-        .unwrap();
+    })
 }
 
 struct SettingsWindow {

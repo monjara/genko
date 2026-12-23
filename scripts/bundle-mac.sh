@@ -258,6 +258,8 @@ fi
 
 export CXXFLAGS="-stdlib=libc++"
 
+python3 scripts/prepare-gpui.py
+
 setup_signing
 
 echo "Bundling 草稿.app"
